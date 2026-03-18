@@ -26,6 +26,7 @@ import { auth } from './config/firebase';
 import { fetchSignInMethodsForEmail } from 'firebase/auth';
 import { COLORS, SHADOWS } from './constants/theme';
 import { insertEntry } from './db/database';
+import { refineText, suggestTitle } from './services/ai';
 
 type Attachment = {
     type: 'image' | 'audio';
@@ -40,9 +41,10 @@ export default function NewEntry() {
     const [isRecording, setIsRecording] = useState<boolean>(false);
     const [isFetchingLocation, setIsFetchingLocation] = useState<boolean>(false);
 
-    // Collaboration
-    const [collabVisible, setCollabVisible] = useState<boolean>(false);
-    const [collabEmail, setCollabEmail] = useState<string>('');
+    // Gemini AI
+    const [aiVisible, setAiVisible] = useState<boolean>(false);
+    const [aiProcessing, setAiProcessing] = useState<boolean>(false);
+    const [refinedText, setRefinedText] = useState<string>('');
 
     // Camera
     const [cameraVisible, setCameraVisible] = useState<boolean>(false);
@@ -152,21 +154,12 @@ export default function NewEntry() {
         }
     }
 
-    const handleCollabPress = () => {
-        Alert.alert(
-            "Cloud Sync Required",
-            "To collaborate on this memory, the entry securely uploads to the cloud. Do you want to proceed?",
-            [
-                { text: "Cancel", style: "cancel" },
-                { 
-                    text: "Upload & Continue", 
-                    onPress: () => {
-                        // Mock upload, then show collab modal
-                        setCollabVisible(true);
-                    }
-                }
-            ]
-        );
+    const handleAiPress = () => {
+        if (!text.trim()) {
+            Alert.alert("Empty Entry", "Write something first so Gemini can help you refine it!");
+            return;
+        }
+        setAiVisible(true);
     };
 
     return (
@@ -267,8 +260,8 @@ export default function NewEntry() {
                     </TouchableOpacity>
 
                     <View style={styles.toolGroup}>
-                        <TouchableOpacity style={styles.toolIcon} onPress={handleCollabPress}>
-                            <Ionicons name="people-outline" size={24} color={COLORS.textSecondary} />
+                        <TouchableOpacity style={styles.toolIcon} onPress={handleAiPress}>
+                            <Ionicons name="sparkles-outline" size={24} color={COLORS.primary} />
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.toolIcon} onPress={handleLocation} disabled={isFetchingLocation}>
                             {isFetchingLocation ? <ActivityIndicator size="small" color={COLORS.primary} /> : <Ionicons name="location-outline" size={24} color={COLORS.textSecondary} />}
@@ -291,8 +284,8 @@ export default function NewEntry() {
                 </CameraView>
             </Modal>
 
-            {/* Collaboration Modal */}
-            <Modal visible={collabVisible} animationType="fade" transparent>
+            {/* Gemini AI Modal */}
+            <Modal visible={aiVisible} animationType="fade" transparent>
                 <View style={styles.modalOverlay}>
                     <MotiView
                         from={{ opacity: 0, scale: 0.9 }}
@@ -300,51 +293,79 @@ export default function NewEntry() {
                         style={styles.modalContent}
                     >
                         <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>Collab with a Friend</Text>
-                            <TouchableOpacity onPress={() => setCollabVisible(false)}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                                <Ionicons name="sparkles" size={24} color={COLORS.primary} />
+                                <Text style={styles.modalTitle}>Gemini AI Assistant</Text>
+                            </View>
+                            <TouchableOpacity onPress={() => {
+                                setAiVisible(false);
+                                setRefinedText('');
+                            }}>
                                 <Ionicons name="close" size={24} color={COLORS.text} />
                             </TouchableOpacity>
                         </View>
-                        <Text style={styles.modalSubtitle}>Tag a friend to share this memory.</Text>
+                        
+                        <Text style={styles.modalSubtitle}>
+                            Gemini can help you refine your entry to make it more expressive and beautiful.
+                        </Text>
 
-                        <TextInput
-                            style={styles.modalInput}
-                            placeholder="Friend's Email or Username"
-                            placeholderTextColor="#ccc"
-                            value={collabEmail}
-                            onChangeText={setCollabEmail}
-                            autoCapitalize="none"
-                        />
+                        {aiProcessing ? (
+                            <View style={{ padding: 40, alignItems: 'center' }}>
+                                <ActivityIndicator size="large" color={COLORS.primary} />
+                                <Text style={{ marginTop: 15, color: COLORS.textSecondary }}>Refining your thoughts...</Text>
+                            </View>
+                        ) : refinedText ? (
+                            <ScrollView style={{ maxHeight: 300, marginBottom: 20 }}>
+                                <Text style={styles.refinedTextPreview}>{refinedText}</Text>
+                            </ScrollView>
+                        ) : (
+                            <View style={{ padding: 20, backgroundColor: '#f8f9ff', borderRadius: 16, marginBottom: 20 }}>
+                                <Text style={{ color: COLORS.text, fontStyle: 'italic' }}>"{text.substring(0, 100)}{text.length > 100 ? '...' : ''}"</Text>
+                            </View>
+                        )}
 
-                        <TouchableOpacity
-                            style={styles.inviteButton}
-                            onPress={async () => {
-                                const email = collabEmail.trim();
-                                if (email === '') {
-                                    Alert.alert("Error", "Please enter a valid user email.");
-                                    return;
-                                }
-                                
-                                try {
-                                    // Verify user exists in Firebase
-                                    const methods = await fetchSignInMethodsForEmail(auth, email);
-                                    if (methods.length === 0) {
-                                        Alert.alert("User Not Found", "No registered account uses this email address. Please ask them to sign up first.");
-                                        return;
-                                    }
-
-                                    // Valid User Found
-                                    setText(prev => prev + `\n\n🤝 Collaborating with: @${email}`);
-                                    Alert.alert("Invite Sent!", `${email} has been tagged in this entry.`);
-                                    setCollabEmail('');
-                                    setCollabVisible(false);
-                                } catch (error: any) {
-                                    Alert.alert("Error Validating User", error.message);
-                                }
-                            }}
-                        >
-                            <Text style={styles.inviteText}>Send Invite</Text>
-                        </TouchableOpacity>
+                        {!aiProcessing && (
+                            <View style={{ gap: 10 }}>
+                                {!refinedText ? (
+                                    <TouchableOpacity
+                                        style={styles.aiActionButton}
+                                        onPress={async () => {
+                                            setAiProcessing(true);
+                                            try {
+                                                const result = await refineText(text);
+                                                setRefinedText(result);
+                                            } catch (error: any) {
+                                                Alert.alert("AI Error", error.message);
+                                            } finally {
+                                                setAiProcessing(false);
+                                            }
+                                        }}
+                                    >
+                                        <Text style={styles.aiActionText}>Refine Entry</Text>
+                                    </TouchableOpacity>
+                                ) : (
+                                    <>
+                                        <TouchableOpacity
+                                            style={styles.aiActionButton}
+                                            onPress={() => {
+                                                setText(refinedText);
+                                                setAiVisible(false);
+                                                setRefinedText('');
+                                                Alert.alert("Success", "Entry updated with refined version!");
+                                            }}
+                                        >
+                                            <Text style={styles.aiActionText}>Use This Version</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={[styles.aiActionButton, { backgroundColor: '#eee' }]}
+                                            onPress={() => setRefinedText('')}
+                                        >
+                                            <Text style={[styles.aiActionText, { color: COLORS.text }]}>Try Again</Text>
+                                        </TouchableOpacity>
+                                    </>
+                                )}
+                            </View>
+                        )}
                     </MotiView>
                 </View>
             </Modal>
@@ -488,4 +509,26 @@ const styles = StyleSheet.create({
     modalInput: { backgroundColor: '#f8f9ff', padding: 15, borderRadius: 12, borderWidth: 1, borderColor: '#eee', fontSize: 16, marginBottom: 20, color: COLORS.text },
     inviteButton: { backgroundColor: COLORS.primary, padding: 16, borderRadius: 12, alignItems: 'center' },
     inviteText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+    aiActionButton: {
+        backgroundColor: COLORS.primary,
+        padding: 16,
+        borderRadius: 12,
+        alignItems: 'center',
+        ...SHADOWS.light,
+    },
+    aiActionText: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: 'bold',
+    },
+    refinedTextPreview: {
+        fontSize: 16,
+        color: COLORS.text,
+        lineHeight: 24,
+        backgroundColor: '#f8f9ff',
+        padding: 15,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: '#eee',
+    },
 });
