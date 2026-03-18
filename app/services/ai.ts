@@ -10,34 +10,48 @@ const groq = new Groq({
 
 const DEFAULT_MODEL = "llama-3.3-70b-versatile";
 
-export const refineText = async (inputText: string): Promise<string> => {
+export type AiMode = 'beautify' | 'summarize' | 'poetic' | 'fix';
+
+export const processText = async (inputText: string, mode: AiMode = 'beautify'): Promise<string> => {
     if (!inputText.trim()) return "";
     
+    let systemPrompt = "You are a helpful AI assistant for a diary app.";
+    switch (mode) {
+        case 'beautify':
+            systemPrompt = "Refine the diary entry to make it more expressive, beautiful, and emotionally resonant. Keep the original meaning.";
+            break;
+        case 'summarize':
+            systemPrompt = "Summarize the diary entry into a concise and meaningful paragraph.";
+            break;
+        case 'poetic':
+            systemPrompt = "Rewrite the diary entry in a poetic and lyrical style.";
+            break;
+        case 'fix':
+            systemPrompt = "Fix the grammar, spelling, and punctuation of the diary entry while keeping its original tone.";
+            break;
+    }
+
+    systemPrompt += " Return ONLY the processed text. Do not include any introductory or concluding remarks like 'Here is your refined entry:'. Just the text itself.";
+
     try {
         const chatCompletion = await groq.chat.completions.create({
             messages: [
-                { 
-                    role: "system", 
-                    content: "You are a helpful assistant that refines diary entries to make them more expressive, beautiful, and emotionally resonant, while keeping the original meaning and tone." 
-                },
-                { 
-                    role: "user", 
-                    content: inputText 
-                }
+                { role: "system", content: systemPrompt },
+                { role: "user", content: inputText }
             ],
             model: DEFAULT_MODEL,
         });
 
         const refined = chatCompletion.choices[0]?.message?.content || "";
-        return refined.trim();
+        return refined.trim().replace(/^"|"$/g, ''); // Remove leading/trailing quotes if the AI added them
     } catch (error: any) {
-        console.error("Error refining text with Groq:", error);
+        console.error(`Error processing text (${mode}) with Groq:`, error);
         
         if (error.status === 429) {
             throw new Error("Groq API rate limit reached. Please wait a moment.");
         }
         
-        throw new Error("Failed to refine text. Please check your Groq API key.");
+        throw new Error("Failed to process text. Please check your Groq API key.");
     }
 };
 
@@ -49,7 +63,7 @@ export const suggestTitle = async (inputText: string): Promise<string> => {
             messages: [
                 { 
                     role: "system", 
-                    content: "Suggest a short, poetic, and meaningful title for the given diary entry. Return ONLY the title, no quotes or explanation." 
+                    content: "Suggest a short, poetic, and meaningful title for the given diary entry. Return ONLY the title text. No quotes, no preamble." 
                 },
                 { 
                     role: "user", 

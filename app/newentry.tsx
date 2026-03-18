@@ -26,7 +26,7 @@ import { auth } from './config/firebase';
 import { fetchSignInMethodsForEmail } from 'firebase/auth';
 import { COLORS, SHADOWS } from './constants/theme';
 import { insertEntry } from './db/database';
-import { refineText, suggestTitle } from './services/ai';
+import { processText, suggestTitle, AiMode } from './services/ai';
 
 type Attachment = {
     type: 'image' | 'audio';
@@ -295,7 +295,7 @@ export default function NewEntry() {
                         <View style={styles.modalHeader}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                                 <Ionicons name="sparkles" size={24} color={COLORS.primary} />
-                                <Text style={styles.modalTitle}>Gemini AI Assistant</Text>
+                                <Text style={styles.modalTitle}>Groq AI Assistant</Text>
                             </View>
                             <TouchableOpacity onPress={() => {
                                 setAiVisible(false);
@@ -306,7 +306,7 @@ export default function NewEntry() {
                         </View>
                         
                         <Text style={styles.modalSubtitle}>
-                            Gemini can help you refine your entry to make it more expressive and beautiful.
+                            Select how you want to enhance your entry today.
                         </Text>
 
                         {aiProcessing ? (
@@ -327,22 +327,81 @@ export default function NewEntry() {
                         {!aiProcessing && (
                             <View style={{ gap: 10 }}>
                                 {!refinedText ? (
-                                    <TouchableOpacity
-                                        style={styles.aiActionButton}
-                                        onPress={async () => {
-                                            setAiProcessing(true);
-                                            try {
-                                                const result = await refineText(text);
-                                                setRefinedText(result);
-                                            } catch (error: any) {
-                                                Alert.alert("AI Error", error.message);
-                                            } finally {
-                                                setAiProcessing(false);
-                                            }
-                                        }}
-                                    >
-                                        <Text style={styles.aiActionText}>Refine Entry</Text>
-                                    </TouchableOpacity>
+                                    <View style={{ gap: 10 }}>
+                                        <View style={styles.aiOptionGrid}>
+                                            <TouchableOpacity 
+                                                style={styles.aiOptionButton} 
+                                                onPress={async () => {
+                                                    setAiProcessing(true);
+                                                    try {
+                                                        const result = await processText(text, 'beautify');
+                                                        setRefinedText(result);
+                                                    } catch (error: any) {
+                                                        Alert.alert("AI Error", error.message);
+                                                    } finally {
+                                                        setAiProcessing(false);
+                                                    }
+                                                }}
+                                            >
+                                                <Ionicons name="color-filter-outline" size={20} color={COLORS.primary} />
+                                                <Text style={styles.aiOptionText}>Beautify</Text>
+                                            </TouchableOpacity>
+                                            
+                                            <TouchableOpacity 
+                                                style={styles.aiOptionButton} 
+                                                onPress={async () => {
+                                                    setAiProcessing(true);
+                                                    try {
+                                                        const result = await processText(text, 'summarize');
+                                                        setRefinedText(result);
+                                                    } catch (error: any) {
+                                                        Alert.alert("AI Error", error.message);
+                                                    } finally {
+                                                        setAiProcessing(false);
+                                                    }
+                                                }}
+                                            >
+                                                <Ionicons name="list-outline" size={20} color={COLORS.primary} />
+                                                <Text style={styles.aiOptionText}>Summarize</Text>
+                                            </TouchableOpacity>
+                                            
+                                            <TouchableOpacity 
+                                                style={styles.aiOptionButton} 
+                                                onPress={async () => {
+                                                    setAiProcessing(true);
+                                                    try {
+                                                        const result = await processText(text, 'poetic');
+                                                        setRefinedText(result);
+                                                    } catch (error: any) {
+                                                        Alert.alert("AI Error", error.message);
+                                                    } finally {
+                                                        setAiProcessing(false);
+                                                    }
+                                                }}
+                                            >
+                                                <Ionicons name="flask-outline" size={20} color={COLORS.primary} />
+                                                <Text style={styles.aiOptionText}>Poetic</Text>
+                                            </TouchableOpacity>
+                                            
+                                            <TouchableOpacity 
+                                                style={styles.aiOptionButton} 
+                                                onPress={async () => {
+                                                    setAiProcessing(true);
+                                                    try {
+                                                        const result = await processText(text, 'fix');
+                                                        setRefinedText(result);
+                                                    } catch (error: any) {
+                                                        Alert.alert("AI Error", error.message);
+                                                    } finally {
+                                                        setAiProcessing(false);
+                                                    }
+                                                }}
+                                            >
+                                                <Ionicons name="checkmark-done-outline" size={20} color={COLORS.primary} />
+                                                <Text style={styles.aiOptionText}>Fix Grammar</Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    </View>
                                 ) : (
                                     <>
                                         <TouchableOpacity
@@ -530,5 +589,27 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         borderWidth: 1,
         borderColor: '#eee',
+    },
+    aiOptionGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 10,
+        justifyContent: 'space-between',
+    },
+    aiOptionButton: {
+        width: '48%',
+        backgroundColor: '#f0f2ff',
+        padding: 15,
+        borderRadius: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        borderWidth: 1,
+        borderColor: '#e0e4ff',
+    },
+    aiOptionText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: COLORS.text,
     },
 });
